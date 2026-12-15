@@ -580,8 +580,9 @@ function Hero() {
 
   // Keyboard: A / D and the left / right arrow keys work like the page arrows, while those are
   // showing (screen fully open). S plays the scroll effect forward to the end, W plays it back to
-  // the start (the up / down arrow keys keep scrolling the page as usual). A held key doesn't race
-  // through the pages; typing in a field is left alone.
+  // the start (the up / down arrow keys keep scrolling the page as usual). 1-5 open the cards
+  // (Space for "Let's connect" lives in ConnectCta). A held key doesn't race through the pages;
+  // typing in a field is left alone.
   useEffect(() => {
     const onKey = (e) => {
       if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
@@ -599,6 +600,14 @@ function Hero() {
       if (play) {
         e.preventDefault()
         scrollEffect(play)
+        return
+      }
+      // 1-5 open cards 1-5, while the cards are on screen (intro drawn, not rewound away)
+      const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1]
+      const card = n && cardRefs.current[n - 1]
+      if (card && n <= CARDS.length && cardIsShown(hero, card)) {
+        e.preventDefault()
+        card.click()
       }
     }
     window.addEventListener('keydown', onKey)
@@ -844,7 +853,18 @@ function Hero() {
       })
 
       const hero = heroRef.current
-      const next = { width: hero.offsetWidth, height: hero.offsetHeight, thread }
+      // tutorial step 1 spotlights: each card's number keycap (centred 3px in from the card's
+      // top-left corner, see .card-key), "Let's connect" and its Space key
+      const cta = cardBoxes[CTA]
+      const space = cardRefs.current[CTA].querySelector('.cta-key')
+      const spots = {
+        keys: [
+          ...cardBoxes.slice(0, CARDS.length).map((b) => ({ x: b.left + 3, y: b.top + 3, r: 56 })),
+          { x: cta.left + space.offsetLeft + space.offsetWidth / 2, y: cta.top + space.offsetTop + space.offsetHeight / 2, r: 80 },
+        ],
+        cta,
+      }
+      const next = { width: hero.offsetWidth, height: hero.offsetHeight, thread, spots }
       namesRef.current = nameTargets(firstRef.current, lastRef.current, photoRef.current, next.width, next.height)
       for (const el of Object.values(themeWordRefs.current)) fitThemeWord(el, next.width, next.height)
       layoutRef.current = next
@@ -914,7 +934,7 @@ function Hero() {
   return (
     <div className="hero-track" ref={trackRef}>
       <section
-        className="hero"
+        className={`hero${touch ? ' hero-touch' : ''}`}
         ref={heroRef}
         style={{
           '--meet-start': `${MEET_START}ms`,
@@ -989,8 +1009,11 @@ function Hero() {
             ref={(el) => (cardRefs.current[i] = el)}
             className={`card${card.href ? ' card-link' : ''}${cardTimes ? ' card-in' : ''}`}
             style={{ left: `${card.x}%`, top: `${card.y}%`, animationDelay: cardTimes ? `${cardTimes[i]}ms` : undefined }}
+            aria-keyshortcuts={String(i + 1)}
             {...link}
           >
+            {/* its number key (1-5), as a small keycap on the top-left corner */}
+            <kbd className="keycap card-key" aria-hidden="true">{i + 1}</kbd>
             <img
               src={card.img}
               alt=""
@@ -1044,37 +1067,17 @@ function Hero() {
           ) : null,
         )}
 
-        {/* Keys (game-style), in the bottom-left corner, staying on screen once the intro has drawn:
-            a WASD cluster and an arrow-key cluster. The keys that do something right now are lit
-            (S and the down arrow while scrolling, A, D, left and right once the screen is open), the
-            rest dimmed; the current tutorial step's keys keep pressing themselves until it's done.
-            On touch devices: one bouncing up-arrow key for scrolling instead. */}
-        <div className={`keys keys-step-${tutStep}`} aria-hidden="true">
-          {touch ? (
-            <span className="key key-scroll key-swipe">&uarr;</span>
-          ) : (
-            [
-              ['W', 'S', 'A', 'D'],
-              ['\u2191', '\u2193', '\u2190', '\u2192'],
-            ].map(([up, down, left, right]) => (
-              <span key={up} className="key-cluster">
-                <kbd className="key key-up">{up}</kbd>
-                <kbd className="key key-left key-page">{left}</kbd>
-                <kbd className="key key-down key-scroll">{down}</kbd>
-                <kbd className="key key-right key-page">{right}</kbd>
-              </span>
-            ))
-          )}
-        </div>
-
         {/* Tutorial vignette, on every visit: when a step starts, the scene dims with soft spotlights
             on the keys (and, for step 2, on both page arrows, which pulse) and clears within 2 s.
             The prompt in words is for screen readers. Placed before the arrows so step 2 can make
             them pulse. */}
         {tutStep === 1 && (
           <div className="tut tut-1 is-active">
-            <span className="tut-dim" />
-            <span className="tut-sr">{touch ? 'Scroll to explore' : 'Press S or scroll to explore'}</span>
+            {/* with a keyboard, step 1 also spotlights the cards' number keys and "Let's connect" (Space) */}
+            <span className="tut-dim" style={!touch && layout ? { '--spots': spotsMask(layout.spots) } : undefined} />
+            <span className="tut-sr">
+              {touch ? 'Scroll to explore' : "Press S or scroll to explore. Press 1 to 5 to open a card, or Space for Let's connect"}
+            </span>
           </div>
         )}
         {tutStep === 2 && (
@@ -1087,15 +1090,33 @@ function Hero() {
         )}
 
         {/* Previous / next page arrows at the screen edges */}
-        <button type="button" className="page-arrow page-arrow-prev" aria-label="Previous page" onClick={() => goTo(page - 1)}>
+        <button type="button" className="page-arrow page-arrow-prev" aria-label="Previous page" aria-keyshortcuts="A ArrowLeft" onClick={() => goTo(page - 1)}>
           <svg viewBox="0 0 87 100" aria-hidden="true">
             <polygon points="87,0 0,50 87,100" />
           </svg>
+          <kbd className="keycap" aria-hidden="true">A</kbd>
         </button>
-        <button type="button" className="page-arrow page-arrow-next" aria-label="Next page" onClick={() => goTo(page + 1)}>
+        <button type="button" className="page-arrow page-arrow-next" aria-label="Next page" aria-keyshortcuts="D ArrowRight" onClick={() => goTo(page + 1)}>
           <svg viewBox="0 0 87 100" aria-hidden="true">
             <polygon points="0,0 87,50 0,100" />
           </svg>
+          <kbd className="keycap" aria-hidden="true">D</kbd>
+        </button>
+
+        {/* Scroll arrows: down (bottom centre) in the hero plays the scroll effect to the pages, like S;
+            up (top centre) on the pages plays it back to the hero, like W. After the tutorial so
+            step 1 can make the down arrow pulse. */}
+        <button type="button" className="scroll-arrow scroll-arrow-down" aria-label="Scroll to the pages" aria-keyshortcuts="S" onClick={() => scrollEffect(1)}>
+          <kbd className="keycap" aria-hidden="true">S</kbd>
+          <svg viewBox="0 0 100 87" aria-hidden="true">
+            <polygon points="0,0 100,0 50,87" />
+          </svg>
+        </button>
+        <button type="button" className="scroll-arrow scroll-arrow-up" aria-label="Back to the top" aria-keyshortcuts="W" onClick={() => scrollEffect(-1)}>
+          <svg viewBox="0 0 100 87" aria-hidden="true">
+            <polygon points="50,0 100,87 0,87" />
+          </svg>
+          <kbd className="keycap" aria-hidden="true">W</kbd>
         </button>
 
       </section>
@@ -1132,11 +1153,44 @@ function ContactIcon({ name }) {
   )
 }
 
-// One button; hovering (mouse) or clicking/tapping it opens the three contact options
+// Spotlight holes for tutorial step 1, as mask layers (with a trailing comma: .tut-1 .tut-dim
+// appends the keys' own spotlight after them)
+function spotsMask({ keys, cta }) {
+  const hole = (r, x, y, clear) => `radial-gradient(circle ${r}px at ${x}px ${y}px, transparent ${clear}%, #000 100%), `
+  // the CTA's hole reaches its corners: clear out to its half-diagonal
+  const ctaR = Math.hypot(cta.width, cta.height) / 2 / 0.6
+  return keys.map((k) => hole(k.r, k.x, k.y, 45)).join('') + hole(ctaR, cta.left + cta.width / 2, cta.top + cta.height / 2, 60)
+}
+
+// A card (or the CTA) can be used from the keyboard once the intro has drawn it and while the
+// rewind hasn't shrunk it away
+function cardIsShown(hero, el) {
+  return hero.classList.contains('hero-intro-done') && el.style.pointerEvents !== 'none'
+}
+
+// One button; hovering (mouse) or clicking/tapping it opens the three contact options.
+// The space bar toggles it too, while it is on screen.
 function ConnectCta({ ref, className, style }) {
   const [open, setOpen] = useState(false)
   const wrapRef = useRef(null)
   const pointerRef = useRef('')
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.code !== 'Space' || e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+      // typing in a field is left alone; when "Let's connect" itself has focus, the button's own
+      // Space press toggles it. Any other focus (say, a card link after a click) doesn't block it.
+      if (e.target.closest?.('input, textarea, select, [contenteditable="true"]')) return
+      const wrap = wrapRef.current
+      if (wrap?.contains(e.target)) return
+      const hero = wrap?.closest('.hero')
+      if (!hero || !cardIsShown(hero, wrap)) return
+      e.preventDefault()
+      setOpen((o) => !o)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   useEffect(() => {
     if (!open) return
@@ -1171,6 +1225,7 @@ function ConnectCta({ ref, className, style }) {
         className="cta-button"
         aria-haspopup="true"
         aria-expanded={open}
+        aria-keyshortcuts="Space"
         onPointerDown={(e) => (pointerRef.current = e.pointerType)}
         onClick={() => {
           // a mouse already opened it on hover; touch and keyboard toggle it
@@ -1182,6 +1237,7 @@ function ConnectCta({ ref, className, style }) {
         <span>Let's</span>
         <span>connect</span>
       </button>
+      <kbd className="keycap cta-key" aria-hidden="true">Space</kbd>
       <div className="cta-menu">
         <ul>
           {CONTACTS.map((c) => (
