@@ -195,9 +195,16 @@
   stroke-linejoin: round;
 }
 
-/* "About me" placeholder cards */
+/* On PCs the strip adds no box of its own: the cards are placed in the hero, around the avatar */
+.card-strip {
+  display: contents;
+}
+
+/* "About me" placeholder cards (--x, --y: centre, set inline) */
 .card {
   position: absolute;
+  left: var(--x);
+  top: var(--y);
   translate: -50% -50%;
   box-sizing: border-box;
   width: clamp(140px, 13vw, 260px);
@@ -310,6 +317,8 @@
    thread. Pops in like a card. */
 .cta {
   position: absolute;
+  left: var(--x);
+  top: var(--y);
   translate: -50% -50%;
   z-index: 5;
   opacity: 0;
@@ -1166,6 +1175,8 @@
 
 .reel-tile {
   position: absolute;
+  left: var(--left);
+  top: var(--top);
   height: 40vh;
   aspect-ratio: 9 / 16;
   object-fit: cover;
@@ -1342,5 +1353,192 @@
   .hero-intro-done:not(.hero-arrows-on) .tut-1.is-active ~ .scroll-arrow-down svg,
   .hero-arrows-on .tut-2.is-active ~ .page-arrow svg {
     animation: none !important;
+  }
+}
+
+/* ---------------------------------------------------------------------------------------------
+   Phones held upright (same query as PHONE in App.jsx). Everything below applies only there;
+   wider screens, PCs included, keep the layout above.
+   First screen: "Let's connect" at the top, the cards in a swipe strip under it (no thread), and
+   the avatar, bigger, at the bottom with the names on it. Pages: the text box on top, the avatar
+   (or the page's picture) below it.
+   --------------------------------------------------------------------------------------------- */
+@media (orientation: portrait) and (max-width: 820px) {
+  /* svh: the screen with the browser's bars showing, so the avatar's bottom edge stays in view */
+  .hero {
+    height: 100svh;
+    --photo-w: min(240vw, calc(55svh * 1325 / 683));
+    /* the pages' text box: just under LINGAM (whose height follows the screen width) */
+    --box-top: calc(2svh + 26vw + 6px);
+    --box-h: 34svh;
+  }
+
+  .thread {
+    display: none;
+  }
+
+  .cta {
+    left: 5vw;
+    top: 3svh;
+    translate: none;
+  }
+
+  .cta-button {
+    font-size: clamp(2.2rem, 11vw, 3.4rem);
+  }
+
+  /* the cards, one row you swipe sideways */
+  .card-strip {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 17svh;
+    z-index: 4;
+    display: flex;
+    gap: 12px;
+    padding: 14px 5vw;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .card-strip::-webkit-scrollbar {
+    display: none;
+  }
+
+  .card-strip .card {
+    position: relative;
+    left: auto;
+    top: auto;
+    translate: none;
+    flex: 0 0 auto;
+    width: clamp(140px, 40vw, 200px);
+    min-height: 0;
+    padding: 12px;
+  }
+
+  .card-text {
+    font-size: 0.95rem;
+  }
+
+  /* names on the avatar: smaller, so LINGAM fits left of the head and CHARAN across the chest */
+  .hero-name .hero-first,
+  .hero-name .hero-last {
+    font-size: calc(var(--photo-w) * 0.05);
+  }
+
+  .hero-first {
+    --cx: 0.375;
+  }
+
+  .hero-last {
+    --cx: 0.6;
+  }
+
+  .hero-name .hero-meet {
+    --cx: 0.38;
+    width: calc(var(--photo-w) * 0.12);
+  }
+
+  /* pages: the text box across the top part of the screen */
+  .screen {
+    left: 5%;
+    top: var(--box-top);
+    width: 90%;
+    height: var(--box-h);
+  }
+
+  .screen-page {
+    padding: 16px;
+  }
+
+  .screen-title {
+    font-size: 1.5rem;
+  }
+
+  .screen-text {
+    font-size: 0.9rem;
+  }
+
+  /* the page arrows sit at the screen edges, level with the avatar */
+  .page-arrow {
+    top: 75%;
+  }
+
+  .page-arrow svg {
+    width: 32px;
+  }
+
+  .tut-2 .tut-dim {
+    mask-image:
+      radial-gradient(circle 90px at calc(0.4% + 22px) 75%, transparent 50%, #000 100%),
+      radial-gradient(circle 90px at calc(99.6% - 22px) 75%, transparent 50%, #000 100%);
+  }
+
+  /* a page's picture: in the space under the text box */
+  .page-media {
+    left: 12%;
+    top: 74%;
+    width: 76%;
+  }
+
+  /* AI Enthusiast page: the editor cut down to the top bar, the details panel (under the text box),
+     the player and the timeline; no media panel */
+  .ed {
+    grid-template-columns: 1fr;
+    /* the details panel ends where the text box does; then the player, and the timeline */
+    grid-template-rows: 5svh calc(var(--box-top) + var(--box-h) - 5svh - 6px) 1fr max(24svh, 170px);
+  }
+
+  .ed-details {
+    grid-row: 2;
+  }
+
+  .ed-player {
+    grid-row: 3;
+  }
+
+  .ed-media,
+  .ed-player .ed-head,
+  .ed-zoom {
+    display: none;
+  }
+
+  .ed-tl {
+    grid-template-columns: 9% 1fr;
+  }
+
+  .ed-head-track {
+    left: 9%;
+  }
+
+  /* short phones: smaller text and a taller box, so the longest page still fits */
+  @media (max-height: 740px) {
+    .hero {
+      --box-h: 38svh;
+    }
+
+    .screen-page {
+      padding: 12px 14px;
+    }
+
+    .screen-title {
+      font-size: 1.3rem;
+    }
+
+    .screen-text {
+      font-size: 0.8rem;
+      line-height: 1.45;
+    }
+  }
+
+  /* Video Editor page: 15 bigger tiles in three columns instead of 40 */
+  .reel-tile {
+    left: var(--phone-left);
+    top: var(--phone-top);
+    height: 22svh;
+  }
+
+  .reel-tile-wide {
+    display: none;
   }
 }

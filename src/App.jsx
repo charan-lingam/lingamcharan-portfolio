@@ -31,6 +31,12 @@ const CARDS = [
 // "Let's connect" CTA at the top left; the thread underlines it on its way out. Centre as % of the hero.
 // In the thread route it is pinned like a card, with index CTA.
 const CTA_POS = { x: 11, y: 12 }
+
+// Phones held upright get their own layout (CSS uses the same query): the cards sit in a swipe
+// strip with no thread, and on the pages the text box is on top with the avatar below it.
+// Every wider screen, PCs included, keeps the layout above unchanged.
+const PHONE = '(orientation: portrait) and (max-width: 820px)'
+const PHONE_CARD_STEP = 160 // ms between the cards popping in, on phones
 const CTA = CARDS.length
 const CONTACTS = [
   { label: 'WhatsApp', href: 'https://wa.me/917842281810', icon: 'whatsapp' },
@@ -110,6 +116,11 @@ const REEL_TILES = Array.from({ length: 40 }, (_, i) => {
     top: row * 32 - 12 + (seeded(i + 50) - 0.5) * 8,
     rotate: (seeded(i + 100) - 0.5) * 14,
     z: Math.floor(seeded(i + 150) * 10),
+    // on phones only the first 15 show, bigger, in three columns of five
+    phone: i < 15 && {
+      left: (i % 3) * 34 - 4 + (Math.floor(i / 3) % 2) * 6 + (seeded(i + 200) - 0.5) * 6,
+      top: Math.floor(i / 3) * 20 - 6 + (seeded(i + 250) - 0.5) * 6,
+    },
   }
 })
 
@@ -372,7 +383,7 @@ function fitThemeWord(el, width, height) {
   })
 }
 
-function nameTargets(firstEl, lastEl, photoEl, width, height) {
+function nameTargets(firstEl, lastEl, photoEl, width, height, avatarEndX = AVATAR_END_X, avatarGrow = AVATAR_GROW, avatarDy = 0) {
   const a = inkOf(firstEl)
   const b = inkOf(lastEl)
   const margin = height * NAME_MARGIN
@@ -384,7 +395,9 @@ function nameTargets(firstEl, lastEl, photoEl, width, height) {
     scale,
     first: move(a, margin + (scale * a.w) / 2, margin + (scale * a.h) / 2),
     last: move(b, width - margin - (scale * b.w) / 2, height - margin - (scale * b.h) / 2),
-    avatarDx: width * AVATAR_END_X - (photoEl.offsetLeft + photoEl.offsetWidth / 2),
+    avatarDx: width * avatarEndX - (photoEl.offsetLeft + photoEl.offsetWidth / 2),
+    avatarGrow,
+    avatarDy,
   }
 }
 
@@ -680,9 +693,9 @@ function Hero() {
         el.style.translate = b > 0 ? `calc(-50% + ${t.dx * b + dir * slide}px) calc(-50% + ${t.dy * b}px)` : ''
         el.style.scale = b > 0 ? `${1 + (names.scale - 1) * b}` : ''
       }
-      photoRef.current.style.translate = b > 0 ? `${names.avatarDx * b}px 0` : ''
+      photoRef.current.style.translate = b > 0 ? `${names.avatarDx * b}px ${names.avatarDy * b}px` : ''
     }
-    photoRef.current.style.scale = b > 0 ? `${1 + (AVATAR_GROW - 1) * b}` : ''
+    photoRef.current.style.scale = b > 0 ? `${1 + ((names?.avatarGrow ?? AVATAR_GROW) - 1) * b}` : ''
 
     // description screen: the beam ignites, then splits open sideways
     const screen = screenRef.current
@@ -740,7 +753,9 @@ function Hero() {
   const edBuild = () => {
     const root = edEls.current.root
     const clips = ['main', 'over', 'text', 'audio'].flatMap((k) => [...root.querySelectorAll(`.ed-clip-${k}`)])
-    const media = root.querySelector('.ed-media').getBoundingClientRect()
+    // clips fly in from the media panel (hidden on phones: from the player there)
+    let media = root.querySelector('.ed-media').getBoundingClientRect()
+    if (!media.width) media = root.querySelector('.ed-player').getBoundingClientRect()
     for (const el of clips) {
       el.style.transition = 'none'
       el.style.translate = ''
@@ -835,12 +850,16 @@ function Hero() {
       const cardBoxes = cardRefs.current.map((el) => boxOf(el, true))
       const points = THREAD.map((p) => resolvePoint(p, cardBoxes, photoBox))
       const thread = buildThread(points, THREAD.findIndex((p) => p.split))
+      // phones: no thread; the cards pop in one after another, then "Let's connect", and the
+      // rewind shrinks them away in reverse order
+      const phone = matchMedia(PHONE).matches
 
       // Card timings are fixed from the first measurement so resizing never replays them:
       // each card pops as the thread first reaches it
       if (!cardTimesRef.current) {
         // cards and the CTA (index CTA) each pop as the thread reaches them
         cardTimesRef.current = [...CARDS, CTA_POS].map((_, i) => {
+          if (phone) return THREAD_START + i * PHONE_CARD_STEP
           const first = THREAD.findIndex((p) => p.card === i && p.left === undefined)
           const progress = thread.lengthAtWaypoint(first) / thread.total
           return THREAD_START + THREAD_TIME * inverseEaseInOutSine(progress) - 80
@@ -848,6 +867,7 @@ function Hero() {
       }
 
       cardFractionsRef.current = [...CARDS, CTA_POS].map((_, i) => {
+        if (phone) return (i + 1) / (CARDS.length + 2)
         const first = THREAD.findIndex((p) => p.card === i && p.left === undefined)
         return thread.lengthAtWaypoint(first) / thread.total
       })
@@ -865,7 +885,14 @@ function Hero() {
         cta,
       }
       const next = { width: hero.offsetWidth, height: hero.offsetHeight, thread, spots }
-      namesRef.current = nameTargets(firstRef.current, lastRef.current, photoRef.current, next.width, next.height)
+      // on phones the avatar stays centred and keeps its size, and moves down if needed so its head
+      // sits just under the text box
+      const screenEl = screenRef.current
+      const photoEl = photoRef.current
+      namesRef.current = phone
+        ? nameTargets(firstRef.current, lastRef.current, photoEl, next.width, next.height, 0.5, 1,
+            Math.max(0, screenEl.offsetTop + screenEl.offsetHeight + next.height * 0.01 - photoEl.offsetTop))
+        : nameTargets(firstRef.current, lastRef.current, photoEl, next.width, next.height)
       for (const el of Object.values(themeWordRefs.current)) fitThemeWord(el, next.width, next.height)
       layoutRef.current = next
       setLayout(next)
@@ -973,8 +1000,15 @@ function Hero() {
                       key={i}
                       src={t.src}
                       alt=""
-                      className="reel-tile"
-                      style={{ left: `${t.left}%`, top: `${t.top}%`, zIndex: t.z, '--rotate': `${t.rotate}deg`, '--i': i }}
+                      className={`reel-tile${t.phone ? '' : ' reel-tile-wide'}`}
+                      style={{
+                        '--left': `${t.left}%`,
+                        '--top': `${t.top}%`,
+                        ...(t.phone && { '--phone-left': `${t.phone.left}%`, '--phone-top': `${t.phone.top}%` }),
+                        zIndex: t.z,
+                        '--rotate': `${t.rotate}deg`,
+                        '--i': i,
+                      }}
                     />
                   ))}
                 </div>
@@ -1000,6 +1034,8 @@ function Hero() {
 
         {layout && threadSvg('thread-front', frontRef, layout.thread.front, layout.thread.total - layout.thread.splitLength)}
 
+        {/* the cards; on PCs the strip adds no box (cards sit around the avatar), on phones it's a swipe row */}
+        <div className="card-strip">
         {CARDS.map((card, i) => {
           const Tag = card.href ? 'a' : 'div'
           const link = card.href ? { href: card.href, target: '_blank', rel: 'noopener noreferrer' } : {}
@@ -1008,7 +1044,7 @@ function Hero() {
             key={i}
             ref={(el) => (cardRefs.current[i] = el)}
             className={`card${card.href ? ' card-link' : ''}${cardTimes ? ' card-in' : ''}`}
-            style={{ left: `${card.x}%`, top: `${card.y}%`, animationDelay: cardTimes ? `${cardTimes[i]}ms` : undefined }}
+            style={{ '--x': `${card.x}%`, '--y': `${card.y}%`, animationDelay: cardTimes ? `${cardTimes[i]}ms` : undefined }}
             aria-keyshortcuts={String(i + 1)}
             {...link}
           >
@@ -1023,11 +1059,12 @@ function Hero() {
           </Tag>
           )
         })}
+        </div>
 
         <ConnectCta
           ref={(el) => (cardRefs.current[CTA] = el)}
           className={cardTimes ? 'card-in' : ''}
-          style={{ left: `${CTA_POS.x}%`, top: `${CTA_POS.y}%`, animationDelay: cardTimes ? `${cardTimes[CTA]}ms` : undefined }}
+          style={{ '--x': `${CTA_POS.x}%`, '--y': `${CTA_POS.y}%`, animationDelay: cardTimes ? `${cardTimes[CTA]}ms` : undefined }}
         />
 
         {/* Description screen, revealed at the end of the scroll by a beam that splits open sideways */}
